@@ -3,20 +3,18 @@ package com.divyanshu.androiddraw
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.support.v7.widget.RecyclerView
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
+import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import kotlinx.android.synthetic.main.item_view.view.*
+import com.divyanshu.androiddraw.databinding.ItemViewBinding
 
 const val IMAGE_PATH = "image_path"
 class DrawAdapter(private val context: Context, private val imageList: ArrayList<String>) : RecyclerView.Adapter<DrawAdapter.ViewHolder>(){
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_view,parent,false)
-        return ViewHolder(view)
+        val binding = ItemViewBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return ViewHolder(binding)
     }
 
     override fun getItemCount(): Int {
@@ -24,18 +22,16 @@ class DrawAdapter(private val context: Context, private val imageList: ArrayList
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val path = imageList[holder.adapterPosition]
-        Glide.with(context).load(path).into(holder.drawImage)
-        holder.drawImage.setOnClickListener {
+        val path = imageList[position]
+        Glide.with(context).load(path).into(holder.binding.imageDraw)
+        holder.binding.imageDraw.setOnClickListener {
             val intent = Intent(context, ImageActivity::class.java)
             intent.putExtra(IMAGE_PATH,path)
             context.startActivity(intent)
         }
     }
 
-    class ViewHolder(itemView: View):RecyclerView.ViewHolder(itemView) {
-        val drawImage: ImageView = itemView.image_draw
-    }
+    class ViewHolder(val binding: ItemViewBinding):RecyclerView.ViewHolder(binding.root)
 
     fun addItem(uri: Uri){
         imageList.add(uri.toString())

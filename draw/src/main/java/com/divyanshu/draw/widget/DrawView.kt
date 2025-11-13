@@ -3,13 +3,14 @@ package com.divyanshu.draw.widget
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.*
-import android.support.annotation.ColorInt
-import android.support.v4.graphics.ColorUtils
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
+import androidx.annotation.ColorInt
+import androidx.core.graphics.ColorUtils
+import com.divyanshu.draw.activity.DrawingActivity
 import java.util.*
 
 
@@ -129,6 +130,7 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         if (mPaths.isEmpty() && mLastPaths.isNotEmpty()) {
             mPaths = mLastPaths.clone() as LinkedHashMap<MyPath, PaintOptions>
             mLastPaths.clear()
+            onModifiedUpdated()
             invalidate()
             return
         }
@@ -142,6 +144,7 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         if (lastPath != null && lastKey != null) {
             mUndonePaths[lastKey] = lastPath
         }
+        onModifiedUpdated()
         invalidate()
     }
 
@@ -151,8 +154,9 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         }
 
         val lastKey = mUndonePaths.keys.last()
-        addPath(lastKey, mUndonePaths.values.last())
+        mPaths[lastKey] = mUndonePaths.values.last()
         mUndonePaths.remove(lastKey)
+        onModifiedUpdated()
         invalidate()
     }
 
@@ -231,11 +235,7 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     }
 
     fun isModified(): Boolean {
-        if (mPaths.isEmpty()) {
-            return false
-        } else {
-            return true
-        }
+        return mPaths.isNotEmpty()
     }
 
     fun getRotatedBitmapIfModified(): Bitmap? {
@@ -245,10 +245,6 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
 
         var bitmap = getBitmap()
         return bitmap
-    }
-
-    fun addPath(path: MyPath, options: PaintOptions) {
-        mPaths[path] = options
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -302,6 +298,7 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         mLastPaths = mPaths.clone() as LinkedHashMap<MyPath, PaintOptions>
         mPath.reset()
         mPaths.clear()
+        onModifiedUpdated()
         invalidate()
     }
 
@@ -331,6 +328,7 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         mPaths[mPath] = mPaintOptions
         mPath = MyPath()
         mPaintOptions = PaintOptions(mPaintOptions.color, mPaintOptions.strokeWidth, mPaintOptions.alpha, mPaintOptions.isEraserOn)
+        onModifiedUpdated()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -362,5 +360,10 @@ class DrawView(context: Context, attrs: AttributeSet) : View(context, attrs) {
         isEraserOn = false
         mPaintOptions.isEraserOn = isEraserOn
         invalidate()
+    }
+
+    private fun onModifiedUpdated() {
+        val activity = context as? DrawingActivity
+        activity?.onModifiedUpdated(isModified())
     }
 }

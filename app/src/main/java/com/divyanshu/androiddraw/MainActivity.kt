@@ -1,35 +1,58 @@
 package com.divyanshu.androiddraw
 
-import android.Manifest
-import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
-import android.support.v4.app.ActivityCompat
-import android.support.v4.content.ContextCompat
-import android.support.v7.app.AppCompatActivity
 import android.util.Log
+import android.view.ViewGroup
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import com.divyanshu.androiddraw.databinding.ActivityMainBinding
 import com.divyanshu.draw.activity.DrawingActivity
 import com.divyanshu.draw.activity.DrawingActivity.Companion.INTENT_EXTRA_DRAWING_INFO
 import com.divyanshu.draw.model.DrawingInfo
-import kotlinx.android.synthetic.main.activity_main.*
 import java.io.File
-import java.util.*
-import kotlin.collections.ArrayList
+import java.util.UUID
+import kotlin.math.max
 
 private const val REQUEST_CODE_DRAW = 101
 class MainActivity : AppCompatActivity() {
 
     lateinit var adapter: DrawAdapter
+    lateinit var binding: ActivityMainBinding
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        enableEdgeToEdge()
+        setContentView(binding.root)
 
         adapter = DrawAdapter(this,getFilesPath())
-        recycler_view.adapter = adapter
+        binding.recyclerView.adapter = adapter
 
-        fab_add_draw.setOnClickListener {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.recyclerView) { v, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.fabAddDraw) { v, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                val minimum = (16 * Resources.getSystem().displayMetrics.density).toInt()
+
+                leftMargin = max(minimum, insets.left)
+                bottomMargin = max(minimum, insets.bottom)
+                rightMargin = max(minimum, insets.right)
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+
+        binding.fabAddDraw.setOnClickListener {
             val intent = Intent(this, DrawingActivity::class.java)
 
             intent.putExtra(INTENT_EXTRA_DRAWING_INFO, generateDrawingInfo())
@@ -42,7 +65,7 @@ class MainActivity : AppCompatActivity() {
         val path = File(getExternalFilesDir(null), "Android Draw")
         path.mkdirs()
         Log.e("path", path.toString())
-        val fileName = UUID.randomUUID().toString().toLowerCase() + ".png"
+        val fileName = UUID.randomUUID().toString().lowercase() + ".png"
         val file = File(path, fileName)
 
         return DrawingInfo(
@@ -68,10 +91,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (data != null && resultCode == Activity.RESULT_OK) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (data != null && resultCode == RESULT_OK) {
             when(requestCode){
                 REQUEST_CODE_DRAW -> {
-                    val imageInfo = data.getParcelableExtra<DrawingInfo>(DrawingActivity.INTENT_EXTRA_DRAWING_INFO)
+                    val imageInfo = data.getParcelableExtra<DrawingInfo>(INTENT_EXTRA_DRAWING_INFO)
                     if (imageInfo != null) {
                         updateRecyclerView(Uri.fromFile(File(imageInfo.path)))
                     }

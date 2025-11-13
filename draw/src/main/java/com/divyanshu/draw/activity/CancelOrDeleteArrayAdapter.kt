@@ -8,12 +8,12 @@ import android.widget.ArrayAdapter
 import android.widget.TextView
 import com.divyanshu.draw.R
 
-class CancelOrDeleteArrayAdapter(context: Context?) : ArrayAdapter<String>(
+class CancelOrDeleteArrayAdapter(context: Context) : ArrayAdapter<String>(
         context,
         R.layout.cancel_or_delete_array_adapter,
         arrayOf(
-                context?.getString(android.R.string.cancel),
-                context?.getString(R.string.action_delete)
+                context.getString(android.R.string.cancel),
+                context.getString(R.string.action_delete)
         )
 ) {
 
@@ -42,7 +42,7 @@ class CancelOrDeleteArrayAdapter(context: Context?) : ArrayAdapter<String>(
 
         // TODO: Typeface?
 
-        holder.textView.setText(string)
+        holder.textView.text = string
 
         return view
     }

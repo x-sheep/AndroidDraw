@@ -1,17 +1,18 @@
 package com.divyanshu.androiddraw
 
-import android.support.v7.app.AppCompatActivity
 import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
 import com.bumptech.glide.Glide
-import kotlinx.android.synthetic.main.activity_image.*
+import com.divyanshu.androiddraw.databinding.ActivityImageBinding
 
 class ImageActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_image)
+        val binding = ActivityImageBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         val path = intent.getStringExtra(IMAGE_PATH)
-        Glide.with(this).load(path).into(image_view)
+        Glide.with(this).load(path).into(binding.imageView)
     }
 }

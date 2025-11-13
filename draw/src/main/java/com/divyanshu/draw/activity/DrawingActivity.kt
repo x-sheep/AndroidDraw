@@ -1,78 +1,86 @@
 package com.divyanshu.draw.activity
 
-import android.app.Activity
-import android.arch.lifecycle.Observer
-import android.arch.lifecycle.ViewModelProviders
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.support.v4.content.res.ResourcesCompat
-import android.support.v7.app.AppCompatActivity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.SeekBar
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.addCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.Observer
 import com.divyanshu.draw.R
+import com.divyanshu.draw.databinding.ActivityDrawingBinding
 import com.divyanshu.draw.model.DrawingInfo
 import com.divyanshu.draw.model.DrawingViewModel
-import com.divyanshu.draw.model.DrawingViewModelFactory
-import kotlinx.android.synthetic.main.activity_drawing.*
-import kotlinx.android.synthetic.main.color_palette_view.*
-import java.io.ByteArrayOutputStream
+import kotlin.math.max
 
 class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, CancelOrSaveDialogListener {
 
     companion object {
-        @JvmField val INTENT_EXTRA_ORIGINAL_FILEPATH = "INTENT_EXTRA_ORIGINAL_FILEPATH"
-        @JvmField val INTENT_EXTRA_DRAWING_INFO = "INTENT_EXTRA_DRAWING_INFO"
+        const val INTENT_EXTRA_ORIGINAL_FILEPATH = "INTENT_EXTRA_ORIGINAL_FILEPATH"
+        const val INTENT_EXTRA_DRAWING_INFO = "INTENT_EXTRA_DRAWING_INFO"
 
-        @JvmField val RESULT_DELETE_OK = Activity.RESULT_FIRST_USER + 1;
+        const val RESULT_DELETE_OK = RESULT_FIRST_USER + 1
         const val CANCEL_OR_DELETE_DIALOG_FRAGMENT = "CANCEL_OR_DELETE_DIALOG_FRAGMENT"
         const val CANCEL_OR_SAVE_DIALOG_FRAGMENT = "CANCEL_OR_SAVE_DIALOG_FRAGMENT"
 
         @JvmStatic
         fun isSupported(context: Context, width: Int, height: Int): Boolean {
             val resources = context.resources
-            val w = resources.getDisplayMetrics().widthPixels;
-            val h = resources.getDisplayMetrics().heightPixels;
+            val w = resources.displayMetrics.widthPixels;
+            val h = resources.displayMetrics.heightPixels;
             return (width == w && height == h) || (width == h && height == w)
         }
     }
 
-    private inner class BitmapObserver : Observer<Bitmap> {
-        override fun onChanged(bitmap: Bitmap?) {
-            draw_view.backgroundBitmap = bitmap
+    private inner class BitmapObserver : Observer<Bitmap?> {
+        override fun onChanged(value: Bitmap?) {
+            binding.drawView.backgroundBitmap = value
         }
     }
 
-    private inner class DrawingInfoObserver : Observer<DrawingInfo> {
-        override fun onChanged(drawingInfo: DrawingInfo?) {
-            if (drawingInfo == null) {
-                superFinish()
+    private inner class DrawingInfoObserver : Observer<DrawingInfo?> {
+        override fun onChanged(value: DrawingInfo?) {
+            if (value == null) {
+                finish()
                 return
             }
 
             val returnIntent = Intent()
 
-            returnIntent.putExtra(INTENT_EXTRA_DRAWING_INFO, drawingInfo)
+            returnIntent.putExtra(INTENT_EXTRA_DRAWING_INFO, value)
             if (originalFilepath != null) {
                 returnIntent.putExtra(INTENT_EXTRA_ORIGINAL_FILEPATH, originalFilepath)
             }
-            setResult(Activity.RESULT_OK, returnIntent)
+            setResult(RESULT_OK, returnIntent)
 
-            superFinish()
+            finish()
         }
     }
 
-    private lateinit var drawingViewModel: DrawingViewModel
+    private val drawingViewModel: DrawingViewModel by viewModels()
     private var originalFilepath: String? = null
     private val bitmapObserver = BitmapObserver()
     private val drawingInfoObserver = DrawingInfoObserver()
+    private lateinit var binding: ActivityDrawingBinding
+
+    private var onBackPressed: OnBackPressedCallback? = null
 
     override fun onSave() {
         val drawingInfo = intent.getParcelableExtra<DrawingInfo>(INTENT_EXTRA_DRAWING_INFO)
 
-        val bitmap = draw_view.getRotatedBitmapIfModified()
+        val bitmap = binding.drawView.getRotatedBitmapIfModified()
 
         if (drawingInfo != null && bitmap != null) {
             drawingViewModel.drawingInfoLiveData.observe(this, drawingInfoObserver)
@@ -81,7 +89,7 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
     }
 
     override fun onCancel() {
-        super.finish()
+        finish()
         overridePendingTransition(0, R.anim.slide_discard)
     }
 
@@ -89,59 +97,83 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
         val returnIntent = Intent()
         returnIntent.putExtra(INTENT_EXTRA_ORIGINAL_FILEPATH, originalFilepath)
         setResult(RESULT_DELETE_OK, returnIntent)
-        super.finish()
+        finish()
     }
 
     fun done() {
-        if (draw_view.isModified()) {
+        if (binding.drawView.isModified()) {
             onSave()
         } else {
-            superFinish()
+            finish()
+        }
+    }
+
+    fun confirmCancellation() {
+        if (binding.drawView.isModified()) {
+            val cancelOrSaveDialogFragment = CancelOrSaveDialogFragment.newInstance()
+            cancelOrSaveDialogFragment.show(supportFragmentManager, CANCEL_OR_SAVE_DIALOG_FRAGMENT)
+        } else {
+            finish()
         }
     }
 
     override fun finish() {
-        if (draw_view.isModified()) {
-            val cancelOrSaveDialogFragment = CancelOrSaveDialogFragment.newInstance()
-            cancelOrSaveDialogFragment.show(supportFragmentManager, CANCEL_OR_SAVE_DIALOG_FRAGMENT)
-        } else {
-            superFinish()
-        }
-    }
-
-    private fun superFinish() {
-        draw_view.savePaintOptions()
+        binding.drawView.savePaintOptions()
         super.finish()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        setContentView(R.layout.activity_drawing)
+        enableEdgeToEdge()
+        binding = ActivityDrawingBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        this.originalFilepath = intent.getStringExtra(INTENT_EXTRA_ORIGINAL_FILEPATH)
-        
-        drawingViewModel = ViewModelProviders.of(
-                this,
-                DrawingViewModelFactory(originalFilepath)
-        ).get(DrawingViewModel::class.java)
+        originalFilepath = intent.getStringExtra(INTENT_EXTRA_ORIGINAL_FILEPATH)
+        drawingViewModel.filepath = originalFilepath
 
         if (originalFilepath != null) {
             drawingViewModel.bitmapLiveData.observe(this, bitmapObserver)
         }
 
-        image_close_drawing.setOnClickListener {
+        onBackPressed = onBackPressedDispatcher.addCallback(this, false) {
+            confirmCancellation()
+        }
+
+        binding.imageCloseDrawing.setOnClickListener {
             if (originalFilepath == null) {
-                // Cancel or save.
-                finish()
+                confirmCancellation()
             } else {
                 val cancelOrDeleteDialogFragment = CancelOrDeleteDialogFragment.newInstance()
                 cancelOrDeleteDialogFragment.show(supportFragmentManager, CANCEL_OR_DELETE_DIALOG_FRAGMENT)
             }
         }
 
-        image_done_drawing.setOnClickListener {
+        binding.imageDoneDrawing.setOnClickListener {
             done()
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
+            val minimum = (10).toPx.toInt()
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+
+            binding.imageCloseDrawing.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = max(minimum, insets.left)
+                topMargin = max(minimum, insets.top)
+                rightMargin = max(minimum, insets.right)
+            }
+            binding.imageDoneDrawing.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = max(minimum, insets.left)
+                topMargin = max(minimum, insets.top)
+                rightMargin = max(minimum, insets.right)
+            }
+            binding.drawTools.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = insets.left
+                bottomMargin = insets.bottom
+                rightMargin = insets.right
+            }
+
+            WindowInsetsCompat.CONSUMED
         }
 
         setUpDrawTools()
@@ -154,98 +186,105 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
     }
 
     private fun setUpDrawTools() {
-        circle_view_opacity.setCircleRadius(100f)
-        image_draw_eraser.setOnClickListener {
-            draw_view.toggleEraser()
-            toggleDrawTools(draw_tools,false)
-            image_draw_eraser.isSelected = draw_view.isEraserOn
-            image_draw_width.isSelected = false
-            image_draw_opacity.isSelected = false
-            image_draw_color.isSelected = false
+        binding.circleViewOpacity.setCircleRadius(100f)
+        binding.imageDrawEraser.setOnClickListener {
+            binding.drawView.toggleEraser()
+            setDrawToolBar(0)
+            binding.imageDrawEraser.isSelected = binding.drawView.isEraserOn
+            binding.imageDrawWidth.isSelected = false
+            binding.imageDrawOpacity.isSelected = false
+            binding.imageDrawColor.isSelected = false
         }
-        image_draw_eraser.setOnLongClickListener {
-            draw_view.clearCanvas()
-            toggleDrawTools(draw_tools,false)
+        binding.imageDrawEraser.setOnLongClickListener {
+            binding.drawView.clearCanvas()
+            setDrawToolBar(0)
             true
         }
-        image_draw_width.setOnClickListener {
-            var showView = true
-            if (draw_tools.translationY == (56).toPx){
-                showView = true
-            }else if (draw_tools.translationY == (0).toPx && seekBar_width.visibility == View.VISIBLE){
-                showView = false
-            }
+        binding.imageDrawWidth.setOnClickListener {
+            val newValue = if (binding.openedSubBar == 1) 0 else 1
 
-            draw_view.offEraser()
-            toggleDrawTools(draw_tools, showView)
-            image_draw_eraser.isSelected = false
-            image_draw_width.isSelected = showView
-            image_draw_opacity.isSelected = false
-            image_draw_color.isSelected = false
+            binding.drawView.offEraser()
+            setDrawToolBar(newValue)
+            binding.imageDrawEraser.isSelected = false
+            binding.imageDrawWidth.isSelected = binding.openedSubBar == 1
+            binding.imageDrawOpacity.isSelected = false
+            binding.imageDrawColor.isSelected = false
 
-            circle_view_width.visibility = View.VISIBLE
-            circle_view_opacity.visibility = View.GONE
-            seekBar_width.visibility = View.VISIBLE
-            seekBar_opacity.visibility = View.GONE
-            draw_color_palette.visibility = View.GONE
+            binding.circleViewWidth.visibility = View.VISIBLE
+            binding.circleViewOpacity.visibility = View.GONE
+            binding.seekBarWidth.visibility = View.VISIBLE
+            binding.seekBarOpacity.visibility = View.GONE
+            binding.drawColorPalette.root.visibility = View.GONE
         }
-        image_draw_opacity.setOnClickListener {
-            var showView = true
-            if (draw_tools.translationY == (56).toPx){
-                showView = true
-            }else if (draw_tools.translationY == (0).toPx && seekBar_opacity.visibility == View.VISIBLE){
-                showView = false
-            }
+        binding.imageDrawOpacity.setOnClickListener {
+            val newValue = if (binding.openedSubBar == 3) 0 else 3
 
-            draw_view.offEraser()
-            toggleDrawTools(draw_tools, showView)
-            image_draw_eraser.isSelected = false
-            image_draw_width.isSelected = false
-            image_draw_opacity.isSelected = showView
-            image_draw_color.isSelected = false
-            
-            circle_view_width.visibility = View.GONE
-            circle_view_opacity.visibility = View.VISIBLE
-            seekBar_width.visibility = View.GONE
-            seekBar_opacity.visibility = View.VISIBLE
-            draw_color_palette.visibility = View.GONE
-        }
-        image_draw_color.setOnClickListener {
-            var showView = true
-            if (draw_tools.translationY == (56).toPx){
-                showView = true
-            }else if (draw_tools.translationY == (0).toPx && draw_color_palette.visibility == View.VISIBLE){
-                showView = false
-            }
+            binding.drawView.offEraser()
+            setDrawToolBar(newValue)
+            binding.imageDrawEraser.isSelected = false
+            binding.imageDrawWidth.isSelected = false
+            binding.imageDrawOpacity.isSelected = binding.openedSubBar == 3
+            binding.imageDrawColor.isSelected = false
 
-            draw_view.offEraser()
-            toggleDrawTools(draw_tools, showView)
-            image_draw_eraser.isSelected = false
-            image_draw_width.isSelected = false
-            image_draw_opacity.isSelected = false
-            image_draw_color.isSelected = showView
-            
-            circle_view_width.visibility = View.GONE
-            circle_view_opacity.visibility = View.GONE
-            seekBar_width.visibility = View.GONE
-            seekBar_opacity.visibility = View.GONE
-            draw_color_palette.visibility = View.VISIBLE
+            binding.circleViewWidth.visibility = View.GONE
+            binding.circleViewOpacity.visibility = View.VISIBLE
+            binding.seekBarWidth.visibility = View.GONE
+            binding.seekBarOpacity.visibility = View.VISIBLE
+            binding.drawColorPalette.root.visibility = View.GONE
         }
-        image_draw_undo.setOnClickListener {
-            draw_view.undo()
-            toggleDrawTools(draw_tools,false)
+        binding.imageDrawColor.setOnClickListener {
+            val newValue = if (binding.openedSubBar == 2) 0 else 2
+
+            binding.drawView.offEraser()
+            setDrawToolBar(newValue)
+            binding.imageDrawEraser.isSelected = false
+            binding.imageDrawWidth.isSelected = false
+            binding.imageDrawOpacity.isSelected = false
+            binding.imageDrawColor.isSelected = binding.openedSubBar == 2
+
+            binding.circleViewWidth.visibility = View.GONE
+            binding.circleViewOpacity.visibility = View.GONE
+            binding.seekBarWidth.visibility = View.GONE
+            binding.seekBarOpacity.visibility = View.GONE
+            binding.drawColorPalette.root.visibility = View.VISIBLE
         }
-        image_draw_redo.setOnClickListener {
-            draw_view.redo()
-            toggleDrawTools(draw_tools,false)
+        binding.imageDrawUndo.setOnClickListener {
+            binding.drawView.undo()
+            setDrawToolBar(0)
+        }
+        binding.imageDrawRedo.setOnClickListener {
+            binding.drawView.redo()
+            setDrawToolBar(0)
         }
     }
 
-    private fun toggleDrawTools(view: View, showView: Boolean = true) {
-        if (showView){
-            view.animate().translationY((0).toPx)
-        }else{
-            view.animate().translationY((56).toPx)
+    private fun setDrawToolBar(newValue: Int) {
+        val oldValue = binding.openedSubBar
+        val view = binding.drawTools
+        val collapsedSize = 56.toPx.toInt()
+        val openedSize = 112.toPx.toInt()
+        binding.openedSubBar = newValue
+
+        if (oldValue > 0 && newValue == 0) {
+            val anim = ValueAnimator.ofInt(openedSize, collapsedSize)
+            anim.addUpdateListener { valueAnimator ->
+                val value = valueAnimator.getAnimatedValue() as Int
+                val layoutParams: ViewGroup.LayoutParams = view.layoutParams
+                layoutParams.height = value
+                view.setLayoutParams(layoutParams)
+            }
+            anim.setDuration(300)
+            anim.start()
+        } else if (oldValue == 0 && newValue > 0) {
+            val anim = ValueAnimator.ofInt(collapsedSize, openedSize)
+            anim.addUpdateListener { valueAnimator ->
+                val value = valueAnimator.getAnimatedValue() as Int
+                val layoutParams: ViewGroup.LayoutParams = view.layoutParams
+                layoutParams.height = value
+                view.setLayoutParams(layoutParams)
+            }
+            anim.setDuration(300)
+            anim.start()
         }
     }
 
@@ -254,97 +293,97 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
     }
 
     private fun colorSelector() {
-        image_color_black.setOnClickListener {
+        binding.drawColorPalette.imageColorBlack.setOnClickListener {
             val color = getColorCompat(R.color.color_black)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_black)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorBlack)
         }
-        image_color_red.setOnClickListener {
+        binding.drawColorPalette.imageColorRed.setOnClickListener {
             val color = getColorCompat(R.color.color_red)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_red)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorRed)
         }
-        image_color_yellow.setOnClickListener {
+        binding.drawColorPalette.imageColorYellow.setOnClickListener {
             val color = getColorCompat(R.color.color_yellow)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_yellow)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorYellow)
         }
-        image_color_green.setOnClickListener {
+        binding.drawColorPalette.imageColorGreen.setOnClickListener {
             val color = getColorCompat(R.color.color_green)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_green)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorGreen)
         }
-        image_color_blue.setOnClickListener {
+        binding.drawColorPalette.imageColorBlue.setOnClickListener {
             val color = getColorCompat(R.color.color_blue)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_blue)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorBlue)
         }
-        image_color_pink.setOnClickListener {
+        binding.drawColorPalette.imageColorPink.setOnClickListener {
             val color = getColorCompat(R.color.color_pink)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_pink)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorPink)
         }
-        image_color_brown.setOnClickListener {
+        binding.drawColorPalette.imageColorBrown.setOnClickListener {
             val color =  getColorCompat(R.color.color_brown)
-            draw_view.setColor(color)
-            circle_view_opacity.setColor(color)
-            circle_view_width.setColor(color)
-            scaleColorView(image_color_brown)
+            binding.drawView.setColor(color)
+            binding.circleViewOpacity.setColor(color)
+            binding.circleViewWidth.setColor(color)
+            scaleColorView(binding.drawColorPalette.imageColorBrown)
         }
 
         // Set alpha component to 0xFF.
-        val color = draw_view.getColor() or (0xFF_00_00_00).toInt()
+        val color: Int = binding.drawView.getColor() or (0xFF_00_00_00).toInt()
         if (color == getColorCompat(R.color.color_black)) {
-            image_color_black.performClick()
+            binding.drawColorPalette.imageColorBlack.performClick()
         } else if (color == getColorCompat(R.color.color_red)) {
-            image_color_red.performClick()
+            binding.drawColorPalette.imageColorRed.performClick()
         } else if (color == getColorCompat(R.color.color_yellow)) {
-            image_color_yellow.performClick()
+            binding.drawColorPalette.imageColorYellow.performClick()
         } else if (color == getColorCompat(R.color.color_green)) {
-            image_color_green.performClick()
+            binding.drawColorPalette.imageColorGreen.performClick()
         } else if (color == getColorCompat(R.color.color_blue)) {
-            image_color_blue.performClick()
+            binding.drawColorPalette.imageColorBlue.performClick()
         } else if (color == getColorCompat(R.color.color_pink)) {
-            image_color_pink.performClick()
+            binding.drawColorPalette.imageColorPink.performClick()
         } else if (color == getColorCompat(R.color.color_brown)) {
-            image_color_brown.performClick()
+            binding.drawColorPalette.imageColorBrown.performClick()
         }
     }
 
     private fun scaleColorView(view: View) {
         //reset scale of all views
-        image_color_black.scaleX = 1f
-        image_color_black.scaleY = 1f
+        binding.drawColorPalette.imageColorBlack.scaleX = 1f
+        binding.drawColorPalette.imageColorBlack.scaleY = 1f
 
-        image_color_red.scaleX = 1f
-        image_color_red.scaleY = 1f
+        binding.drawColorPalette.imageColorRed.scaleX = 1f
+        binding.drawColorPalette.imageColorRed.scaleY = 1f
 
-        image_color_yellow.scaleX = 1f
-        image_color_yellow.scaleY = 1f
+        binding.drawColorPalette.imageColorYellow.scaleX = 1f
+        binding.drawColorPalette.imageColorYellow.scaleY = 1f
 
-        image_color_green.scaleX = 1f
-        image_color_green.scaleY = 1f
+        binding.drawColorPalette.imageColorGreen.scaleX = 1f
+        binding.drawColorPalette.imageColorGreen.scaleY = 1f
 
-        image_color_blue.scaleX = 1f
-        image_color_blue.scaleY = 1f
+        binding.drawColorPalette.imageColorBlue.scaleX = 1f
+        binding.drawColorPalette.imageColorBlue.scaleY = 1f
 
-        image_color_pink.scaleX = 1f
-        image_color_pink.scaleY = 1f
+        binding.drawColorPalette.imageColorPink.scaleX = 1f
+        binding.drawColorPalette.imageColorPink.scaleY = 1f
 
-        image_color_brown.scaleX = 1f
-        image_color_brown.scaleY = 1f
+        binding.drawColorPalette.imageColorBrown.scaleX = 1f
+        binding.drawColorPalette.imageColorBrown.scaleY = 1f
 
         //set scale of selected view
         view.scaleX = 1.5f
@@ -352,10 +391,10 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
     }
 
     private fun setPaintWidth() {
-        seekBar_width.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{
+        binding.seekBarWidth.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                draw_view.setStrokeWidth(progress.toFloat())
-                circle_view_width.setCircleRadius(progress.toFloat())
+                binding.drawView.setStrokeWidth(progress.toFloat())
+                binding.circleViewWidth.setCircleRadius(progress.toFloat())
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -363,14 +402,14 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        seekBar_width.progress = draw_view.getStrokeWidth().toInt()
+        binding.seekBarWidth.progress = binding.drawView.getStrokeWidth().toInt()
     }
 
     private fun setPaintAlpha() {
-        seekBar_opacity.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{
+        binding.seekBarOpacity.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                draw_view.setAlpha(progress)
-                circle_view_opacity.setAlpha(progress)
+                binding.drawView.setAlpha(progress)
+                binding.circleViewOpacity.setAlpha(progress)
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -378,7 +417,11 @@ class DrawingActivity : AppCompatActivity(), CancelOrDeleteDialogListener, Cance
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        seekBar_opacity.progress = draw_view.getAlphaAsProgress()
+        binding.seekBarOpacity.progress = binding.drawView.getAlphaAsProgress()
+    }
+
+    fun onModifiedUpdated(isModified: Boolean) {
+        onBackPressed?.isEnabled = isModified
     }
 
     private val Int.toPx: Float

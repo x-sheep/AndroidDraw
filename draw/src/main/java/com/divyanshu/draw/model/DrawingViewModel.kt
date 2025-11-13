@@ -1,16 +1,16 @@
 package com.divyanshu.draw.model
 
-import android.arch.lifecycle.MutableLiveData
-import android.arch.lifecycle.ViewModel
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
+import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModel
 import java.io.*
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
-class DrawingViewModel(private val filepath: String?): ViewModel() {
+class DrawingViewModel(): ViewModel() {
     companion object {
         private const val TAG = "DrawingViewModel"
     }
@@ -19,14 +19,17 @@ class DrawingViewModel(private val filepath: String?): ViewModel() {
     val bitmapLiveData: MutableLiveData<Bitmap> = MutableLiveData()
     val drawingInfoLiveData: MutableLiveData<DrawingInfo> = MutableLiveData()
 
-    init {
-        if (filepath != null) {
-            executor.execute {
-                val bitmap = BitmapFactory.decodeFile(filepath)
-                bitmapLiveData.postValue(bitmap)
+    private var _filepath: String? = null
+    var filepath: String?
+        get() = _filepath
+        set(value) {
+            if(value != null && value != _filepath) {
+                executor.execute {
+                    val bitmap = BitmapFactory.decodeFile(value)
+                    bitmapLiveData.postValue(bitmap)
+                }
             }
         }
-    }
 
     fun saveAsync(drawingInfo: DrawingInfo, bitmap: Bitmap) {
         executor.execute {
